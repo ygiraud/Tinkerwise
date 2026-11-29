@@ -12,6 +12,15 @@ local L = ns.L
 
 ns.Changelog = {
     {
+        version = "2.0.1",
+        improved = {
+            L["Hunters: the card asks to feed the pet as soon as it is no longer happy, in towns too, even without a food it is known to eat."],
+            L["Mages: Comprehend Scroll on the class bar."],
+            L["Minimap: when the column of icons is full, the next ones can go on the other side of the map before the drawer."],
+            L["Minimap: the icons stand closer to the map, and their distance can be set."],
+        },
+    },
+    {
         version = "2.0.0",
         new = {
             L["A new settings window: night or grimoire style, a welcome page of tiles, a dot to turn each tool on or off, switches and sliders in rows."],

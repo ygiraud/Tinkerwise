@@ -28,6 +28,7 @@ local CLASS_GROUPS = {
         { label = L["Conjure food"], spells = { { 587, 597, 990, 6129, 10144, 10145, 28612 } } },
         { label = L["Conjure water"], spells = { { 5504, 5505, 5506, 6127, 10138, 10139, 10140 } } },
         { label = L["Mana gems"], spells = { { 10054 }, { 10053 }, { 3552 }, { 759 } } },
+        { label = L["Comprehend Scroll"], spells = { { 1296017 } } }, -- WoW Forever: deciphers a scroll of the bags
         { label = L["Teleports"], spells = { { 3567 }, { 3563 }, { 3566 }, { 3561 }, { 3562 }, { 3565 } } },
         { label = L["Portals"], spells = { { 11417 }, { 11418 }, { 11420 }, { 10059 }, { 11416 }, { 11419 } } },
     },

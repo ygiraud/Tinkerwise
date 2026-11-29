@@ -40,7 +40,7 @@ local BUFF_FOODS = {
 local WELL_FED, EATING, DRINKING = 19705, 433, 430
 
 local HUNTER_CALL, HUNTER_REVIVE, HUNTER_FEED, FEED_EFFECT = 883, 982, 6991, 1539
-local UNHAPPY = 1
+local HAPPY = 3 -- 1 unhappy, 2 content, 3 happy: fed below happy, where it hits harder and grows loyal
 
 local SOUL_SHARD = 6265
 local DEMONS = { imp = 688, voidwalker = 697, succubus = 712, felhunter = 691 }
@@ -199,18 +199,29 @@ function ns.PetFoods()
     return foods
 end
 
+-- When the pet is not happy: the food of the bags it eats, else Feed Pet to pick one (also where the
+-- game cannot tell which food it eats).
 local function FeedAction()
     local get = C_PetInfo and C_PetInfo.GetPetHappiness or _G.GetPetHappiness
     if not get or not Spells.Known(HUNTER_FEED) then return end
+    if not UnitExists("pet") or Plain(UnitIsDead("pet")) then return end
     local ok, happiness = pcall(get)
-    if not ok or Plain(happiness) ~= UNHAPPY or HasAura("pet", FEED_EFFECT) then return end
+    happiness = ok and Plain(happiness)
+    if type(happiness) ~= "number" or happiness >= HAPPY or HasAura("pet", FEED_EFFECT) then return end
     local best, bestLevel
     for id in pairs(ns.PetFoods()) do
         local level = select(5, GetItemInfo(id))
         if level and not buffFood[id] and (not bestLevel or level > bestLevel) then best, bestLevel = id, level end
     end
     local spell = Spells.Name(HUNTER_FEED)
-    if best and spell then return ItemAction(best, L["Feed your pet"], "/cast " .. spell .. "\n/use item:" .. best) end
+    if not spell then return end
+    if best then return ItemAction(best, L["Feed your pet"], "/cast " .. spell .. "\n/use item:" .. best) end
+    local action = SpellAction(HUNTER_FEED, L["Feed your pet"])
+    if action then
+        action.detail = L["then click a food in your bags"]
+        action.text = L["Feed your pet"]
+    end
+    return action
 end
 
 local function HunterAction()
@@ -260,9 +271,14 @@ end
 ns.Reminders = {}
 
 function ns.Reminders.Next(db)
-    if Plain(IsResting()) or (IsMounted and Plain(IsMounted())) or (Plain(IsFlying and IsFlying())) then
+    if (IsMounted and Plain(IsMounted())) or (Plain(IsFlying and IsFlying())) then
         petMissingSince = nil
         return
+    end
+    -- In a rest area, only a hungry pet: the town is where food is bought.
+    if Plain(IsResting()) then
+        petMissingSince = nil
+        return db.pet and class == "HUNTER" and FeedAction() or nil
     end
     return db.pet and PetAction(db)
         or db.weapon and WeaponAction(db)
@@ -280,7 +296,7 @@ local function Options()
         { type = "toggle", key = "foodBuff", label = L["Food that gives a buff"] },
     }
     if class == "HUNTER" or class == "WARLOCK" then
-        options[#options + 1] = { type = "toggle", key = "pet", label = class == "HUNTER" and L["Pet missing, dead or unhappy"] or L["Demon missing"] }
+        options[#options + 1] = { type = "toggle", key = "pet", label = class == "HUNTER" and L["Pet missing, dead or to be fed"] or L["Demon missing"] }
     end
     if class == "WARLOCK" then
         local values = { { "any", L["Any demon"] } }

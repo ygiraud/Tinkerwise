@@ -200,11 +200,11 @@ local function Split(others, own, perColumn)
         local list = skip and skip[names[button]] and inside or beside
         list[#list + 1] = button
     end
-    if mod.db.overflow == "drawer" then
+    if mod.db.overflow ~= "columns" then
         local ours = own and 1 or 0
         local room = mod.db.maxIcons
-        if room == 0 then -- one full column, the button of the drawer included
-            room = perColumn
+        if room == 0 then -- one full column (one on each side with "sides"), the button of the drawer included
+            room = perColumn * (mod.db.overflow == "sides" and 2 or 1)
             if ours + #beside + (#inside > 0 and 1 or 0) > room then room = room - 1 end
         end
         room = math.max(room - ours, 0)
@@ -254,7 +254,7 @@ end
 
 local function Arrange()
     local right = mod.db.iconSide == "right"
-    local gap = (mod.db.border and (mod.db.borderSize or 3) or 0) + 3
+    local gap = (mod.db.border and (mod.db.borderSize or 3) or 0) + (mod.db.iconGap or 0)
     local perColumn = math.max(1, math.floor((Minimap:GetHeight() + gap) / SPACING))
     local others, own = ColumnButtons()
     for _, button in ipairs(others) do
@@ -262,14 +262,24 @@ local function Arrange()
         StopDragging(button)
     end
     local beside, inside = Split(others, own, perColumn)
-    FillDrawer(inside, right)
+    -- "sides": the column of the chosen side, then one on the other side, as high as the map.
+    local sides = mod.db.overflow == "sides"
+    local function Place(i)
+        local column, row = math.floor((i - 1) / perColumn), (i - 1) % perColumn
+        if sides then
+            local other = column % 2 == 1
+            return math.floor(column / 2), row, (right and not other) or (not right and other)
+        end
+        return column, row, right
+    end
+    FillDrawer(inside, select(3, Place(#beside + 1))) -- builds the drawer button the first time
     if #inside > 0 then beside[#beside + 1] = drawerButton end
     for i, button in ipairs(beside) do
-        local column, row = math.floor((i - 1) / perColumn), (i - 1) % perColumn
+        local column, row, onRight = Place(i)
         local x, y = gap + column * SPACING, -row * SPACING
         TakeOutOfDrawer(button)
         button:ClearAllPoints()
-        if right then
+        if onRight then
             button:SetPoint("TOPLEFT", Minimap, "TOPRIGHT", x, y)
         else
             button:SetPoint("TOPRIGHT", Minimap, "TOPLEFT", -x, y)
@@ -465,7 +475,7 @@ mod = TW:NewModule("SquareMinimap", {
     section = L["Interface"],
     desc = L["Makes the minimap square, with a bronze border instead of the round frame, and lines its icons up in a column on the left or right, the ones that don't fit in a drawer. Can also zoom with the mouse wheel and hide the zoom buttons."],
     defaults = { border = true, borderColor = { r = 0.6, g = 0.5, b = 0.35 }, borderSize = 3, wheelZoom = true, hideZoomButtons = true, iconSide = "left",
-        overflow = "drawer", maxIcons = 0 },
+        overflow = "drawer", maxIcons = 0, iconGap = 0 },
     options = {
         { type = "toggle", key = "border", label = L["Border"] },
         { type = "slider", key = "borderSize", label = L["Border thickness"], min = 1, max = 6, step = 1 },
@@ -476,12 +486,14 @@ mod = TW:NewModule("SquareMinimap", {
             { "left", L["On the left"] },
             { "right", L["On the right"] },
         } },
+        { type = "slider", key = "iconGap", label = L["Distance of the icons from the map"], min = -6, max = 12, step = 1 },
         { type = "header", label = L["Icon drawer"] },
         { type = "select", key = "overflow", label = L["Too many icons"], values = {
             { "drawer", L["Put the rest in a drawer"] },
+            { "sides", L["Then on the other side"] },
             { "columns", L["Add columns"] },
         } },
-        { type = "slider", key = "maxIcons", label = L["Icons outside the drawer (0 = one full column)"], min = 0, max = 15, step = 1 },
+        { type = "slider", key = "maxIcons", label = L["Icons outside the drawer (0 = as many as fit)"], min = 0, max = 15, step = 1 },
         { type = "header", label = L["Icons beside the map (unticked: in the drawer)"] },
         { type = "checklist", key = "drawerIcons", items = function()
             local list, seen = {}, {}
