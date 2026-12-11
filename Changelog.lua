@@ -12,7 +12,7 @@ local L = ns.L
 
 ns.Changelog = {
     {
-        version = "2.1.0",
+        version = "2.0.1",
         new = {
             L["Rank Up: a new rank of a spell takes the place of the previous one on your action bars."],
             L["Drawers: buttons for your own action bars that open a list, from the class bar's groups or of your own."],
