@@ -326,7 +326,8 @@ local function KnownSpells(group)
     local favorite = Favorite(group)
     for _, ranks in ipairs(group.spells) do
         local name = #group.spells > 1 and Spells.Name(ranks[1])
-        local skipped = name and db.skipSpells and db.skipSpells[name]
+        local skip = (db or mod.db).skipSpells -- also read for the drawers, the bar off
+        local skipped = name and skip and skip[name]
         for i = skipped and 0 or #ranks, 1, -1 do
             if Spells.Known(ranks[i]) then
                 -- The favorite comes first: on the button, and at the top of the list.
@@ -722,6 +723,9 @@ if #groups > 0 then
         end
     end
 end
+
+-- For the drawers of the action bars (Drawers.lua): the groups, their known spells, the buttons.
+ns.ClassBarKit = { groups = groups, KnownSpells = KnownSpells, NewButton = NewButton, SetListSpell = SetListSpell }
 
 function mod:OnEnable()
     db = self.db

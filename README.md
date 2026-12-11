@@ -28,7 +28,7 @@ Copiez le dossier dans `World of Warcraft\_forever_\Interface\AddOns\`. Il doit 
 Par section de la fenêtre `/tw` :
 
 - **Interface :** Cadres de joueurs, Barres d'info, Minimap, Tchat, Éléments d'interface (minimenu, sacs, suivi des quêtes), Messages d'erreur, Thème sombre
-- **Personnage :** Mes personnages, Journal de voyage, Changements de stats, Barre de classe
+- **Personnage :** Mes personnages, Journal de voyage, Changements de stats, Barre de classe, Tiroirs, Rangs supérieurs
 - **Aventure :** Check-up, Rappels (pierre ou huile d'arme, nourriture, familier ou démon), Rappel potion
 - **Objets :** Vendeur automatique, Infobulles d'objets, Liens Wowhead, Fragments d'âme (démonistes)
 - **Groupe :** Buffs et remerciements, Confort de groupe, Provisions en échange
@@ -42,6 +42,10 @@ Les fenêtres de l'addon se déplacent dans le mode Édition du jeu (`/edit`) : 
 ## Détails
 
 Barre de classe montre les sorts utilitaires de votre classe sous forme de barre d'action, avec les réglages d'une barre du jeu (orientation, lignes, taille, visibilité...), un sens d'extension et une case par bouton et par sort. En démoniste, elle compte les fragments d'âme, et le bouton de pierre d'âme utilise la pierre des sacs ou en crée une. Les guerriers n'ont rien à y afficher.
+
+Tiroirs crée des boutons à poser dans vos propres barres d'action, qui ouvrent une liste comme dans la barre de classe : les groupes de la barre de classe (portails, aspects, démons...) ou vos tiroirs à vous. Un tiroir se prend en main dans `/tw` et se pose dans une barre, où il porte la flèche de la barre de classe. Pour remplir les vôtres, prenez un sort, un objet ou une macro : vos tiroirs s'ouvrent avec une case « + » où le déposer ; un élément glissé hors du tiroir en sort. Hors combat, la liste se place sur le bouton qui la porte et s'ouvre vers le milieu de l'écran.
+
+Rangs supérieurs remplace dans les barres d'action le meilleur rang d'un sort par le nouveau dès qu'il est appris, hors combat ; un rang inférieur mis volontairement reste en place. Un bouton passe tous les sorts des barres au meilleur rang.
 
 Buffs et remerciements propose aussi aux démonistes de créer une pierre de soins quand ils n'en ont pas et qu'il leur reste un fragment d'âme.
 

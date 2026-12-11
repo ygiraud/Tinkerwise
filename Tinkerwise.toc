@@ -3,7 +3,7 @@
 ## Notes: Personal collection of small tools. /tw to configure.
 ## Notes-frFR: Collection d'outils personnels. /tw pour configurer.
 ## Author: Yoan
-## Version: 2.0.0
+## Version: 2.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Wrench_01
 ## X-Curse-Project-ID: 1783286
 ## OptionalDeps: WhatsTraining
@@ -30,6 +30,8 @@ Modules\Reminders.lua
 Modules\CharacterDetails.lua
 Modules\Journal.lua
 Modules\ClassBar.lua
+Modules\RankUp.lua
+Modules\Drawers.lua
 Modules\TradeSupplies.lua
 Modules\SoulShards.lua
 Modules\Chat.lua

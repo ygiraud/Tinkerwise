@@ -44,7 +44,7 @@ local ROW_H = 28
 
 local LAYOUT = {
     { L["Interface"], { "PlayerFrames", "Nameplates", "SquareMinimap", "Chat", "MenuBars", "MenuBars.errors", "DarkTheme" } },
-    { L["Character"], { "Bags", "Journal", "StatDelta", "ClassBar" } },
+    { L["Character"], { "Bags", "Journal", "StatDelta", "ClassBar", "Drawers", "RankUp" } },
     { L["Adventure"], { "Checkup", "Courtesy.reminders", "PotionReminder" } },
     { L["Items"], { "AutoVendor", "ItemCompare", "ItemCompare.wowhead", "SoulShards" } },
     { L["Group"], { "Courtesy", "GroupComfort", "TradeSupplies" } },
@@ -65,6 +65,8 @@ local SUMMARY = {
     Journal = L["Zones, levels, deaths and bosses, day by day."],
     StatDelta = L["Stat gains and losses as your gear changes."],
     ClassBar = L["The utility spells of your class on one bar."],
+    RankUp = L["The new ranks of your spells on your bars."],
+    Drawers = L["Buttons that open a list, for your own action bars."],
     Checkup = L["Checks you are ready before heading out."],
     ["Courtesy.reminders"] = L["Weapon stone, buff food, pet or demon."],
     PotionReminder = L["Your best potion when it is not on your bars."],
@@ -665,6 +667,104 @@ local function NewExecute(parent, opt, mod, pal)
     return b
 end
 
+-- An icon to click or drag (type = "icon"): flows with the buttons. opt.icon may be a function, or "+"
+-- for a cross drawn in the colors of the window;
+-- opt.func on a left click or a drag, opt.alt on a right click given twice (a deletion), opt.hint
+-- under the name in the tooltip.
+local ICON_SIZE = 40
+local function NewIconOption(parent, opt, mod, pal)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(ICON_SIZE, ICON_SIZE)
+    local function Mod() return b.mod or mod end
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    local back = b:CreateTexture(nil, "BACKGROUND")
+    back:SetTexture(WHITE)
+    back:SetAllPoints()
+    Color(back, pal.ctrl)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    -- A thin square edge, brighter under the mouse.
+    local edges = {}
+    for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
+                            { "TOPLEFT", "BOTTOMLEFT" }, { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+        local e = b:CreateTexture(nil, "OVERLAY")
+        e:SetTexture(WHITE)
+        e:SetPoint(side[1])
+        e:SetPoint(side[2])
+        if side[3] then e:SetHeight(1) else e:SetWidth(1) end
+        Color(e, pal.ctrlLine)
+        edges[#edges + 1] = e
+    end
+    local function Edge(color)
+        for _, e in ipairs(edges) do Color(e, color) end
+    end
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetTexture(WHITE)
+    hl:SetPoint("TOPLEFT", 1, -1)
+    hl:SetPoint("BOTTOMRIGHT", -1, 1)
+    hl:SetVertexColor(1, 1, 1, 0.12)
+    -- The cross of "+".
+    b.cross = {}
+    for _, size in ipairs({ { 16, 2 }, { 2, 16 } }) do
+        local c = b:CreateTexture(nil, "ARTWORK")
+        c:SetTexture(WHITE)
+        c:SetSize(size[1], size[2])
+        c:SetPoint("CENTER")
+        Color(c, pal.title)
+        b.cross[#b.cross + 1] = c
+    end
+    local asked
+    local function Tooltip(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(opt.label, 1, 1, 1)
+        if opt.hint then GameTooltip:AddLine(opt.hint, 0.7, 0.7, 0.7, true) end
+        if asked then GameTooltip:AddLine(L["Right-click again to delete"], 1, 0.3, 0.3) end
+        GameTooltip:Show()
+    end
+    b:SetScript("OnEnter", function(self)
+        Edge(pal.on)
+        Tooltip(self)
+    end)
+    b:SetScript("OnLeave", function()
+        asked = nil
+        Edge(pal.ctrlLine)
+        GameTooltip_Hide()
+    end)
+    b:SetScript("OnClick", function(self, button)
+        if not Mod().active then return end
+        if button == "RightButton" then
+            if not opt.alt then return end
+            if asked then
+                asked = nil
+                opt.alt(Mod())
+            else
+                asked = true
+                Tooltip(self)
+            end
+            return
+        end
+        Sound(true)
+        opt.func(Mod())
+    end)
+    b:SetScript("OnDragStart", function()
+        if Mod().active then opt.func(Mod()) end
+    end)
+    function b:Refresh()
+        local icon = opt.icon
+        if type(icon) == "function" then icon = icon() end
+        local cross = icon == "+"
+        for _, c in ipairs(self.cross) do c:SetShown(cross) end
+        self.icon:SetShown(not cross)
+        if not cross then self.icon:SetTexture(icon or DEFAULT_ICON) end
+        self.icon:SetDesaturated(not Mod().active)
+    end
+    b:Refresh()
+    return b
+end
+
 -- The widget of an option, its height, its horizontal offset in a card and whether it is a button.
 -- Nothing for the headers and the checklists, which hold several.
 local function CreateOption(parent, opt, mod, pal)
@@ -685,6 +785,8 @@ local function CreateOption(parent, opt, mod, pal)
         return NewSelectRow(parent, opt, mod, pal), ROW_H + 2, 0
     elseif opt.type == "execute" then
         return NewExecute(parent, opt, mod, pal), 30, 0, true
+    elseif opt.type == "icon" then
+        return NewIconOption(parent, opt, mod, pal), ICON_SIZE + 6, 0, true
     end
 end
 ns.CreateOption = CreateOption -- also for the windows of EditMode.lua

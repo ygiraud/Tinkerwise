@@ -150,7 +150,11 @@ local function WhisperCloseButton(frame)
     b:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
     b:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
     b:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
-    b:SetScript("OnClick", function() FCF_Close(frame) end)
+    b:SetScript("OnClick", function()
+        FCF_Close(frame)
+        -- Out of the dock, a window still shown would stay over the general one.
+        if frame:IsShown() and not frame.isDocked then frame:Hide() end
+    end)
     b:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(L["Close this conversation"])
@@ -437,6 +441,25 @@ local function ApplyWhisperMode()
     end
 end
 
+-- A whisper conversation sometimes leaves the dock without being closed: its window then shows over the
+-- general one, and its tab, no longer clipped, sticks out past the others. It is docked again, in the
+-- background. A window the player dragged away (it is no longer placed on the general one) stays out.
+local function IsOverMainWindow(frame)
+    if frame:GetNumPoints() == 0 then return false end
+    local _, relativeTo = frame:GetPoint(1)
+    return relativeTo == ChatFrame1
+end
+
+local function RedockWhispers()
+    if not (mod.active and mod.db.whisperTabs) or MOVING_CHATFRAME or not GENERAL_CHAT_DOCK then return end
+    ForEachWindow(function(frame)
+        if IsWhisperWindow(frame) and frame.inUse and not frame.isDocked and frame:IsShown()
+            and IsOverMainWindow(frame) then
+            FCF_DockFrame(frame, #FCFDock_GetChatFrames(GENERAL_CHAT_DOCK) + 1, false)
+        end
+    end)
+end
+
 local function OpenTab(tab)
     local frame = FindTab(tab.name)
     if frame then
@@ -610,8 +633,9 @@ local function ApplyBackground()
                 db.backgroundBackup = db.backgroundBackup or {}
                 db.backgroundBackup[i] = { r = r, g = g, b = b, alpha = alpha }
             end
-            FCF_SetWindowColor(frame, db.bgColor.r, db.bgColor.g, db.bgColor.b)
-            FCF_SetWindowAlpha(frame, db.bgOpacity / 100)
+            -- A whisper window has no saved settings of its own: nothing is saved for it.
+            FCF_SetWindowColor(frame, db.bgColor.r, db.bgColor.g, db.bgColor.b, frame.isTemporary)
+            FCF_SetWindowAlpha(frame, db.bgOpacity / 100, frame.isTemporary)
         elseif backup then
             FCF_SetWindowColor(frame, backup.r, backup.g, backup.b)
             FCF_SetWindowAlpha(frame, backup.alpha)
@@ -742,6 +766,7 @@ local function HookGame()
             if mod.active then
                 Apply()
                 SyncTabs()
+                RedockWhispers()
             end
         end)
     end
@@ -749,6 +774,10 @@ local function HookGame()
     -- taints it, and protected commands typed afterwards (/invite, /cast...) are then refused.
     if FCFDock_SelectWindow then
         hooksecurefunc("FCFDock_SelectWindow", function() AlignDockedWindows() end)
+    end
+    -- Checked on the next frame: a closed conversation is no longer in use by then, and a dragged one moves.
+    if FCFDock_RemoveChatFrame then
+        hooksecurefunc("FCFDock_RemoveChatFrame", function() C_Timer.After(0, RedockWhispers) end)
     end
 end
 

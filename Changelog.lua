@@ -12,12 +12,19 @@ local L = ns.L
 
 ns.Changelog = {
     {
-        version = "2.0.1",
+        version = "2.1.0",
+        new = {
+            L["Rank Up: a new rank of a spell takes the place of the previous one on your action bars."],
+            L["Drawers: buttons for your own action bars that open a list, from the class bar's groups or of your own."],
+        },
         improved = {
             L["Hunters: the card asks to feed the pet as soon as it is no longer happy, in towns too, even without a food it is known to eat."],
             L["Mages: Comprehend Scroll on the class bar."],
             L["Minimap: when the column of icons is full, the next ones can go on the other side of the map before the drawer."],
             L["Minimap: the icons stand closer to the map, and their distance can be set."],
+        },
+        fixed = {
+            L["Chat: a whisper tab that left the dock by itself goes back into it, instead of showing its messages over the other tabs."],
         },
     },
     {
