@@ -12,6 +12,16 @@ local L = ns.L
 
 ns.Changelog = {
     {
+        version = "2.0.2",
+        new = {
+            L["Nameplates: your threat percentage on each enemy, in a group or with a pet, from green to red."],
+        },
+        fixed = {
+            L["Check-up: more dishes are recognized as food, and the alert waits for the game to load your bags."],
+            L["Settings: no more blocked action when the window is opened during a fight."],
+        },
+    },
+    {
         version = "2.0.1",
         new = {
             L["Rank Up: a new rank of a spell takes the place of the previous one on your action bars."],

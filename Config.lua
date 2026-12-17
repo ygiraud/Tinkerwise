@@ -278,9 +278,24 @@ local function Rule(parent, color, alpha)
     return t
 end
 
--- Motion over a control also counts as over its row.
+-- Motion over a control also counts as over its row. The game refuses this during a fight: the
+-- controls made meanwhile get it when the fight ends.
+local motionQueue = {}
+local motionEvents = CreateFrame("Frame")
+motionEvents:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    for _, frame in ipairs(motionQueue) do frame:SetPropagateMouseMotion(true) end
+    wipe(motionQueue)
+end)
+
 local function PassMotion(frame)
-    if frame.SetPropagateMouseMotion then frame:SetPropagateMouseMotion(true) end
+    if not frame.SetPropagateMouseMotion then return end
+    if InCombatLockdown() then
+        motionQueue[#motionQueue + 1] = frame
+        motionEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+    else
+        frame:SetPropagateMouseMotion(true)
+    end
 end
 
 ---------------------------------------------------------------------------

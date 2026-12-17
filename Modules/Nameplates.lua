@@ -1,7 +1,7 @@
 -- Nameplates: tunes the game's nameplates without replacing them. Sizes and class colors go through
 -- the game's own settings (changed out of combat only, and given back when the module is turned
--- off); the health texture, the arrows around the target and the health percentage are added to
--- the game's plates. Plates the game keeps to itself (friendly plates in dungeons) are left alone.
+-- off); the health texture, the arrows around the target, the health and threat percentages are
+-- added to the game's plates. Plates the game keeps to itself (friendly plates in dungeons) are left alone.
 
 local _, ns = ...
 local L = ns.L
@@ -88,6 +88,48 @@ local function HealthBarOf(frame)
     return frame.healthBar or frame.HealthBar or (frame.HealthBarsContainer and frame.HealthBarsContainer.healthBar)
 end
 
+-- Threat percentage from which each color applies. The game's own colors stay gray up to 100 %.
+local THREAT_COLORS = {
+    { 0, 0.3, 1, 0.3 },
+    { 50, 1, 0.9, 0.2 },
+    { 80, 1, 0.55, 0.1 },
+    { 100, 1, 0.25, 0.25 },
+}
+local THREAT_W, THREAT_H = 44, 14
+
+-- The percentage can be a secret value, which an addon can neither compare nor turn into a color. So the
+-- text is written once per color, one over the other, and each one is cut by a hidden bar the game fills
+-- itself: empty below the threshold of its color, full from it on.
+local function NewThreat(bar)
+    local threat = CreateFrame("Frame", nil, bar)
+    threat:SetSize(THREAT_W, THREAT_H)
+    threat:Hide()
+    threat.texts, threat.gates = {}, {}
+    for i, step in ipairs(THREAT_COLORS) do
+        local parent = threat
+        if i > 1 then
+            local gate = CreateFrame("StatusBar", nil, threat)
+            gate:SetAllPoints()
+            gate:SetStatusBarTexture(TEXTURES.flat)
+            gate:SetStatusBarColor(0, 0, 0, 0)
+            gate:SetMinMaxValues(step[1] - 0.51, step[1] - 0.5) -- the text is rounded
+            gate:SetValue(0)
+            threat.gates[#threat.gates + 1] = gate
+            parent = CreateFrame("Frame", nil, threat)
+            parent:SetFrameLevel(threat:GetFrameLevel() + i)
+            parent:SetClipsChildren(true)
+            -- Starts left of the text, so that it keeps a width when the bar is empty.
+            parent:SetPoint("TOPLEFT", threat, "TOPLEFT", -10, 0)
+            parent:SetPoint("BOTTOMRIGHT", gate:GetStatusBarTexture(), "BOTTOMRIGHT", 0, 0)
+        end
+        local text = parent:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Small")
+        text:SetPoint("RIGHT", threat, "RIGHT", 0, 0)
+        text:SetTextColor(step[2], step[3], step[4])
+        threat.texts[i] = text
+    end
+    return threat
+end
+
 local function Extras(frame, bar)
     local e = extras[frame]
     if e then return e end
@@ -103,6 +145,7 @@ local function Extras(frame, bar)
     e.right:SetPoint("LEFT", bar, "RIGHT", 2, 0)
     e.percent = bar:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Small")
     e.percent:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    e.threat = NewThreat(bar)
     extras[frame] = e
     return e
 end
@@ -141,6 +184,48 @@ local function UpdatePercent(unit, frame)
         end
     end)
     e.percent:SetShown(ok)
+end
+
+-- The player's threat on an enemy: at 100 %, it attacks the player. Alone, it always would: nothing shows.
+local function UpdateThreat(unit, frame)
+    frame = frame or UnitFrameOf(unit)
+    local e = frame and extras[frame]
+    if not e then return end
+    local shown = false
+    if mod.active and db.threat and UnitDetailedThreatSituation and (IsInGroup() or Plain(UnitExists("pet"))) then
+        local ok, _, _, percent = pcall(UnitDetailedThreatSituation, "player", unit)
+        -- A secret value can be neither compared nor computed, but the game can write it.
+        local secret = ok and issecretvalue and issecretvalue(percent)
+        if ok and (secret or percent) then
+            shown = pcall(function()
+                for _, text in ipairs(e.threat.texts) do text:SetFormattedText("%.0f%%", percent) end
+                for _, gate in ipairs(e.threat.gates) do gate:SetValue(percent) end
+            end)
+            e.threat:ClearAllPoints()
+            -- On the left, past the arrow: the game puts the level on the right.
+            e.threat:SetPoint("RIGHT", e.left:GetParent(), "LEFT", db.arrows and -18 or -6, 0)
+        end
+    end
+    e.threat:SetShown(shown)
+end
+
+local function UpdateAllThreat()
+    for _, plate in ipairs(C_NamePlate and C_NamePlate.GetNamePlates() or {}) do
+        local frame = plate.UnitFrame
+        local unit = frame and not (frame.IsForbidden and frame:IsForbidden()) and Plain(frame.unit)
+        if unit then UpdateThreat(unit, frame) end
+    end
+end
+
+-- The threat events may not name the plates: during a fight, the threat is also read twice a second.
+local threatTicker
+local function WatchThreat(on)
+    if threatTicker then
+        threatTicker:Cancel()
+        threatTicker = nil
+    end
+    if on then threatTicker = C_Timer.NewTicker(0.5, UpdateAllThreat) end
+    UpdateAllThreat()
 end
 
 local function UpdateArrows()
@@ -184,6 +269,7 @@ local function SetupPlate(unit)
     Extras(frame, bar)
     PaintClassColor(unit, bar)
     UpdatePercent(unit, frame)
+    UpdateThreat(unit, frame)
 end
 
 local function SetupAll()
@@ -229,12 +315,20 @@ events:SetScript("OnEvent", function(_, event, unit)
         if e then
             e.left:Hide()
             e.right:Hide()
+            e.threat:Hide()
         end
     elseif event == "UNIT_HEALTH" or event == "UNIT_MAXHEALTH" then
         if type(unit) == "string" and unit:find("^nameplate") then UpdatePercent(unit) end
+    elseif event == "UNIT_THREAT_LIST_UPDATE" then
+        if type(unit) == "string" and unit:find("^nameplate") then UpdateThreat(unit) end
+    elseif event == "UNIT_THREAT_SITUATION_UPDATE" or event == "GROUP_ROSTER_UPDATE" or event == "UNIT_PET" then
+        UpdateAllThreat()
     elseif event == "PLAYER_TARGET_CHANGED" then
         UpdateArrows()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        WatchThreat(db.threat)
     elseif event == "PLAYER_REGEN_ENABLED" then
+        WatchThreat(false)
         if pendingCVars then
             if mod.active then ApplyCVars() else RestoreCVars() end
         end
@@ -245,11 +339,11 @@ mod = TW:NewModule("Nameplates", {
     title = L["Nameplates"],
     icon = "Interface\\Icons\\Ability_Hunter_SniperShot",
     section = L["Interface"],
-    desc = L["Tunes the game's nameplates without replacing them: size of the target and of the others, class colors, health texture, arrows around your target and health percentage. Size and color settings change out of combat, and turning the module off gives back your own."],
+    desc = L["Tunes the game's nameplates without replacing them: size of the target and of the others, class colors, health texture, arrows around your target, health and threat percentages. Size and color settings change out of combat, and turning the module off gives back your own."],
     defaults = {
         targetScale = 120, scale = 100,
         enemyClassColor = true, friendlyClassColor = true,
-        texture = "smooth", arrows = true, percent = true,
+        texture = "smooth", arrows = true, percent = true, threat = true,
     },
     options = {
         { type = "header", label = L["Size"] },
@@ -267,6 +361,7 @@ mod = TW:NewModule("Nameplates", {
         } },
         { type = "toggle", key = "arrows", label = L["Arrows around your target"] },
         { type = "toggle", key = "percent", label = L["Health percentage"] },
+        { type = "toggle", key = "threat", label = L["Your threat percentage, in a group or with a pet"] },
     },
 })
 
@@ -274,22 +369,29 @@ function mod:OnEnable()
     db = self.db
     HookHealthColor()
     for _, event in ipairs({ "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_HEALTH", "UNIT_MAXHEALTH",
-        "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED" }) do
+        "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+        "UNIT_THREAT_LIST_UPDATE", "UNIT_THREAT_SITUATION_UPDATE", "GROUP_ROSTER_UPDATE", "UNIT_PET" }) do
         pcall(events.RegisterEvent, events, event)
     end
     ApplyCVars()
     SetupAll()
+    WatchThreat(db.threat and InCombatLockdown())
 end
 
 function mod:OnDisable()
+    WatchThreat(false)
     events:UnregisterAllEvents()
     events:RegisterEvent("PLAYER_REGEN_ENABLED") -- to give the settings back after a fight
     RestoreCVars()
     SetupAll()
-    for _, e in pairs(extras) do e.percent:Hide() end
+    for _, e in pairs(extras) do
+        e.percent:Hide()
+        e.threat:Hide()
+    end
 end
 
 function mod:OnOptionChanged()
     ApplyCVars()
     SetupAll()
+    WatchThreat(db.threat and InCombatLockdown())
 end

@@ -145,14 +145,40 @@ local function UsesMana()
 end
 
 local FOOD_SPELL, DRINK_SPELL
+local FOOD_ID, DRINK_ID = 433, 430
+
+-- The description of a spell, or nil while the game loads it.
+local function SpellText(spell)
+    local text = C_Spell and C_Spell.GetSpellDescription and C_Spell.GetSpellDescription(spell)
+    if type(text) ~= "string" or (issecretvalue and issecretvalue(text)) then return end
+    if text ~= "" then return text end
+    if C_Spell.RequestLoadSpellData then C_Spell.RequestLoadSpellData(spell) end
+end
+
+-- The last sentence of a description ("Must remain seated while eating."), in the language of the game.
+local function LastSentence(spell)
+    local text = SpellText(spell)
+    local sentence = text and text:match("([^%.]+)%.?%s*$")
+    sentence = sentence and strtrim(sentence)
+    -- Too short, or with a number in it: not the sentence looked for.
+    if sentence and #sentence >= 10 and not sentence:find("%d") then return sentence end
+end
 
 local function ConsumableKind(id)
-    FOOD_SPELL = FOOD_SPELL or GetSpellInfo(433)
-    DRINK_SPELL = DRINK_SPELL or GetSpellInfo(430)
-    local spell = GetItemSpell(id)
+    FOOD_SPELL = FOOD_SPELL or GetSpellInfo(FOOD_ID)
+    DRINK_SPELL = DRINK_SPELL or GetSpellInfo(DRINK_ID)
+    local spell, spellID = GetItemSpell(id)
     if not spell then return end
     if spell == DRINK_SPELL then return "drink" end
     if spell == FOOD_SPELL then return "food" end
+    -- Some dishes have a spell of another name: their description still says one sits down to eat.
+    local _, _, _, _, _, classID = GetItemInfoInstant(id)
+    local text = classID == 0 and spellID and SpellText(spellID)
+    if not text then return end
+    local eating, drinking = LastSentence(FOOD_ID), LastSentence(DRINK_ID)
+    if not eating or eating == drinking then return end
+    if text:find(eating, 1, true) then return "food" end
+    if drinking and text:find(drinking, 1, true) then return "drink" end
 end
 
 local function AmmoType()
@@ -191,7 +217,14 @@ local function ScanBags()
         end
         for slot = 1, n do
             local id, count = ContainerItem(bag, slot)
-            if id then inv.counts[id] = (inv.counts[id] or 0) + (count or 0) end
+            if id then
+                inv.counts[id] = (inv.counts[id] or 0) + (count or 0)
+                -- An item the game has not loaded yet has no name nor spell: it would count for nothing.
+                if not GetItemInfo(id) then
+                    inv.loading = true
+                    ItemName(id) -- asks for it
+                end
+            end
         end
     end
     return inv
@@ -597,7 +630,7 @@ local function RunScan()
     end
     return {
         cats = cats, tips = tips, want = want, score = n > 0 and math.floor(sum / n + 0.5) or 100,
-        talentsToSpend = talentsToSpend, talentPoints = talentPoints,
+        talentsToSpend = talentsToSpend, talentPoints = talentPoints, loading = inv.loading,
     }
 end
 
@@ -1312,8 +1345,17 @@ local wasResting, lastInstance
 
 local sleepWarned = false -- once for each time the buff is about to end
 
-local function WarnLeavingTown()
+local LOAD_TRIES = 5 -- seconds given to the game to load the items of the bags
+
+local function WarnLeavingTown(try)
     local result = RunScan()
+    try = try or 1
+    if result.loading and try < LOAD_TRIES then
+        C_Timer.After(1, function()
+            if TW.modules.Checkup.active then WarnLeavingTown(try + 1) end
+        end)
+        return
+    end
     local bad = {}
     local sleep -- the sleeping bag shows on the screen too, whatever else is wrong
     for _, c in ipairs(result.cats) do
